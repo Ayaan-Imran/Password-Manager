@@ -1,3 +1,12 @@
-.venv
 .idea
 ./src/app.py
+
+# Compiled files & virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+
+# Packaging, tests & secrets
+dist/
+.pytest_cache/
+.env
