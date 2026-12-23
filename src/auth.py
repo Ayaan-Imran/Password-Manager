@@ -46,7 +46,8 @@ def encrypt(text:bytes, key:bytes, nonce:bytes):
     except InvalidTag:
         return False
 
-def decrypt(ciphertext:bytes, key:bytes, nonce:bytes):    """
+def decrypt(ciphertext:bytes, key:bytes, nonce:bytes):
+    """
     Decrypts ciphertext using the AES-256-GCM algorithm
     :param ciphertext: text to be decrypted
     :param key: key parameter in the AES-256-GCM algorithm
