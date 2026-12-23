@@ -123,5 +123,3 @@ def get_vault_content():
         return False
     except OSError:
         return False
-
-print(get_vault_content())

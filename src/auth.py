@@ -1,8 +1,8 @@
 from argon2.low_level import hash_secret_raw, Type
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.exceptions import InvalidTag
+import file_handling
 
-# [Future Task] Get parameters from vault.json
 # [Future Task] Use the current base formulae to design the auth mechanism
 
 def key_derivation_function(pwd:str, salt:bytes):
@@ -16,14 +16,24 @@ def key_derivation_function(pwd:str, salt:bytes):
     if len(salt) != 16:
         raise ValueError("salt must be 16 bytes")
 
+    time_cost = 2
+    memory_cost = 19456
+    parallelism = 1
+
+    kdf = file_handling.get_vault_content()
+    if kdf is not None and kdf != False:
+        time_cost = kdf["iterations"]
+        memory_cost = kdf["memory_cost"]
+        parallelism = kdf["parallelism"]
+
     return hash_secret_raw(
         secret=pwd.encode("utf-8"),
         salt=salt,
-        time_cost=2,                  # iterations
-        memory_cost=19456,            # ~19 MiB
-        parallelism=1,
-        hash_len=32,                  # 32 bytes
-        type=Type.ID,                 # Argon2id
+        time_cost=time_cost,
+        memory_cost=memory_cost,
+        parallelism=parallelism,
+        hash_len=32,
+        type=Type.ID,
     )
 
 def encrypt(text:bytes, key:bytes, nonce:bytes):
