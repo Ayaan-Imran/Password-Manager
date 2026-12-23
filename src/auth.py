@@ -65,3 +65,5 @@ def decrypt(ciphertext:bytes, key:bytes, nonce:bytes):
         return AESGCM(key).decrypt(nonce, ciphertext, associated_data=None)
     except InvalidTag:
         return False
+    except ValueError:
+        return False
