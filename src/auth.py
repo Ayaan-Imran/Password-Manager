@@ -250,9 +250,55 @@ def authenticate(master_pwd: str):
         return False
 
     # Decode and validate JSON syntax / dictionary structure (tamper check)
+    REQUIRED_ENTRY_KEYS = {"title", "username", "password"}
+    ALLOWED_ENTRY_KEYS = {"title", "username", "password", "urls", "notes"}
+    ENTRY_URLS_KEY = "urls"
+    ENTRY_NOTES_KEY = "notes"
+
     try:
         vault_dict = json.loads(content.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError, TypeError):
         return False
+
+    if len(vault_dict) == 0:
+        # Empty vault should also be allowed as it could represent a newly created vault
+        return [data_encryption_key, nonce_v, vault_dict]
+
+    uids = [key for key in vault_dict.keys()]
+    seen_uids = []
+    for uid, entry in vault_dict.items():
+        if not isinstance(uid, str) or not uid.strip():
+            return False
+
+        if not isinstance(entry, dict):
+            return False
+
+        if not (4 <= len(entry) <= 5):
+            return False
+
+        keys = set(entry.keys())
+        if not REQUIRED_ENTRY_KEYS.issubset(keys):
+            return False
+        if not keys.issubset(ALLOWED_ENTRY_KEYS):
+            return False
+        if ENTRY_URLS_KEY not in entry:
+            return False
+
+        for field in REQUIRED_ENTRY_KEYS:
+            val = entry[field]
+            if not isinstance(val, str) or not val.strip():
+                return False
+
+        urls = entry[ENTRY_URLS_KEY]
+        if not isinstance(urls, list) or not all(isinstance(u, str) for u in urls):
+            return False
+
+        if ENTRY_NOTES_KEY in entry and not isinstance(entry[ENTRY_NOTES_KEY], str):
+            return False
+
+        if uid in seen_uids:
+            return False
+        else:
+            seen_uids.append(uid)
 
     return [data_encryption_key, nonce_v, vault_dict]
