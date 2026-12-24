@@ -208,7 +208,7 @@ def authenticate(master_pwd: str):
     """
     Authenticate against the stored vault using the master password
     :param master_pwd: used to derive the key encryption key
-    :return: A string containing the decrypted UTF-8 vault content, False if master password is wrong
+    :return: [data_encryption_key, nonce_v, vault_dict], or False if auth/validation fails
     """
 
     data = get_vault_content()
@@ -219,7 +219,7 @@ def authenticate(master_pwd: str):
         salt = base64.b64decode(data["kdf"]["salt"], validate=True)
         enc_dek = base64.b64decode(data["key_encryption"]["encrypted_dek"], validate=True)
         nonce_k = base64.b64decode(data["key_encryption"]["nonce"], validate=True)
-    except (binascii.Error, ValueError):
+    except (binascii.Error, ValueError, KeyError, TypeError):
         return False
 
     key_encryption_key = key_derivation_function(master_pwd, salt)
@@ -229,14 +229,19 @@ def authenticate(master_pwd: str):
     if data_encryption_key is False:
         return False
 
-    # [Future task] Validate that the vault content is in the correct syntax
-    ciphertext_b64 = data["vault_encryption"]["ciphertext"]
-    if ciphertext_b64 == "":
+    # Validate that the vault encryption fields are present and non-empty
+    try:
+        ciphertext_b64 = data["vault_encryption"]["ciphertext"]
+        nonce_v_b64 = data["vault_encryption"]["nonce"]
+    except (KeyError, TypeError):
+        return False
+
+    if not ciphertext_b64 or not nonce_v_b64:
         return False
 
     try:
         ciphertext = base64.b64decode(ciphertext_b64, validate=True)
-        nonce_v = base64.b64decode(data["vault_encryption"]["nonce"], validate=True)
+        nonce_v = base64.b64decode(nonce_v_b64, validate=True)
     except (binascii.Error, ValueError):
         return False
 
@@ -244,7 +249,10 @@ def authenticate(master_pwd: str):
     if content is False:
         return False
 
+    # Decode and validate JSON syntax / dictionary structure (tamper check)
     try:
-        return [data_encryption_key, nonce_v, content.decode("utf-8")]
-    except UnicodeDecodeError:
+        vault_dict = json.loads(content.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError, TypeError):
         return False
+
+    return [data_encryption_key, nonce_v, vault_dict]
