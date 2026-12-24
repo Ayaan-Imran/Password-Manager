@@ -34,6 +34,9 @@ def create_vault(master_pwd: str, bypass: bool = False):
     data_encryption_key = urandom(32)
     encrypted_dek = encrypt(data_encryption_key, key_encryption_key, nonce_k)
 
+    empty_vault = json.dumps({}, ensure_ascii=False).encode("utf-8")
+    encrypted_empty_vault_content = encrypt(empty_vault, data_encryption_key, nonce_v)
+
     data = {
         "version": 1,
         "kdf": {
@@ -46,7 +49,7 @@ def create_vault(master_pwd: str, bypass: bool = False):
         "vault_encryption": {
             "algorithm": "AES-256-GCM",
             "nonce": base64.b64encode(nonce_v).decode("utf-8"),
-            "ciphertext": "",
+            "ciphertext": base64.b64encode(encrypted_empty_vault_content).decode("utf-8"),
         },
         "key_encryption": {
             "algorithm": "AES-256-GCM",
@@ -226,9 +229,10 @@ def authenticate(master_pwd: str):
     if data_encryption_key is False:
         return False
 
+    # [Future task] Validate that the vault content is in the correct syntax
     ciphertext_b64 = data["vault_encryption"]["ciphertext"]
     if ciphertext_b64 == "":
-        return ""
+        return False
 
     try:
         ciphertext = base64.b64decode(ciphertext_b64, validate=True)
@@ -241,6 +245,6 @@ def authenticate(master_pwd: str):
         return False
 
     try:
-        return content.decode("utf-8")
+        return [data_encryption_key, nonce_v, content.decode("utf-8")]
     except UnicodeDecodeError:
         return False
