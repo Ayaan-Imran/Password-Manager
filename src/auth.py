@@ -1,7 +1,7 @@
 import base64
 import binascii
 import json
-from os import path, urandom
+from os import path, urandom, remove, rename
 from argon2.low_level import Type, hash_secret_raw
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -302,3 +302,107 @@ def authenticate(master_pwd: str):
             seen_uids.append(uid)
 
     return [data_encryption_key, nonce_v, vault_dict]
+
+# Vault Editing Functions
+def _verify(master_pwd:str, title:str, username:str, password:str, urls:list[str]=None, notes:str=None):
+    if not isinstance(master_pwd, str) or not isinstance(title, str) or not isinstance(username, str) or not isinstance(password, str):
+        raise TypeError("Invalid parameter/s passed with an invalid type")
+
+    updated_urls = []
+    if urls is not None:
+        if not isinstance(urls, list):
+            raise TypeError("Invalid parameter passed, urls must be a list object")
+
+        for i in urls:
+            if not isinstance(i, str):
+                raise TypeError("Invalid parameter urls passed containing non string objects")
+            elif i.strip() != "":
+                updated_urls.append(i)
+
+    if notes is None:
+        notes = ""
+    elif not isinstance(notes, str):
+        raise TypeError("Invalid parameter notes passed with an invalid type")
+
+    return {
+        "master_pwd": master_pwd,
+        "title": title,
+        "username": username,
+        "password": password,
+        "urls": updated_urls,
+        "notes": notes
+    }
+
+def add_pwd_entry(master_pwd:str, title:str, username:str, password:str, urls:list[str]=None, notes:str=None):
+    """
+    Authenticate with the master password, append a new credential entry to the vault, re-encrypt the vault contents, and atomically update ``vault.json``
+    :param master_pwd: Master password used to authenticate and unlock the vault.
+    :param title: Display label or name for the password entry.
+    :param username: Account username or login identifier for the entry.
+    :param password: Secret password to store in the entry.
+    :param urls: Optional list of URLs associated with the entry.
+    :param notes: Optional free-text notes for the entry, cannot be blank
+    :return: ``True`` if the vault file was updated successfully, or ``False`` if authentication fails or writing the temporary vault file does not complete.
+    """
+
+    # Process and clean parameters
+    parameters = _verify(master_pwd, title, username, password, urls, notes)
+    master_pwd = parameters["master_pwd"]
+    title = parameters["title"]
+    username = parameters["username"]
+    password = parameters["password"]
+    urls = parameters["urls"]
+    notes = parameters["notes"]
+
+    auth_result = authenticate(master_pwd)
+    if auth_result is False:
+        return False
+
+    # Create a UID for this new password entry
+    uids = auth_result[2].keys()
+    random_uid = base64.b64encode(urandom(8)).decode("utf-8")
+    for uid in uids:
+        if random_uid != uid:
+            break
+        random_uid = base64.b64encode(urandom(8)).decode("utf-8")
+
+    # Create password entry dictionary
+    vault_dict = auth_result[2]
+    vault_dict[random_uid] = {
+        "title": title,
+        "username": username,
+        "password": password,
+        "urls": urls
+    }
+    if notes.strip() != "":
+        vault_dict[random_uid]["notes"] = notes
+
+    # Encrypt vault dictionary
+    encrypted_vault_content = encrypt(
+        json.dumps(vault_dict).encode("utf-8"),
+        auth_result[0],
+        auth_result[1]
+    )
+
+    b64_encrypted_vault_content = base64.b64encode(encrypted_vault_content).decode("utf-8")
+
+    # Update the vault file
+    with open("vault.json", "r", encoding="utf-8") as file:
+        data = json.load(file)
+
+    data["vault_encryption"]["ciphertext"] = b64_encrypted_vault_content
+
+    is_file_updated = False
+    with open("vault_temp.json", "w", encoding="utf-8") as file:
+        json.dump(data, file, indent=4)
+        is_file_updated = True
+
+    if is_file_updated:
+        remove("vault.json")
+        rename("vault_temp.json", "vault.json")
+    else:
+        return False
+
+    print(data)
+    print(vault_dict)
+    return True
