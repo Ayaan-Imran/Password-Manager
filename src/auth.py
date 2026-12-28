@@ -6,6 +6,7 @@ from argon2.low_level import Type, hash_secret_raw
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+# Vault Initialisation Functions
 def create_vault(master_pwd: str, bypass: bool = False):
     """
     Creates a vault.json file with respect to a master password. This is an initialisation function.
@@ -138,6 +139,7 @@ def get_vault_content():
     except (FileNotFoundError, json.JSONDecodeError, OSError):
         return False
 
+# Security Functions
 def key_derivation_function(pwd:str, salt:bytes, time_cost:int | None = None, memory_cost:int | None = None, parallelism:int | None = None):
     """
     Returns the key derived from the password and salt using an argon2id algorithm.
