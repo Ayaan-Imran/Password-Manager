@@ -405,6 +405,39 @@ def add_pwd_entry(master_pwd:str, title:str, username:str, password:str, urls:li
     else:
         return False
 
-    print(data)
-    print(vault_dict)
+    return True
+
+def delete_pwd_entry(master_pwd:str, entry_uid:str):
+    # Check if the master password is correct
+    auth_result = authenticate(master_pwd)
+
+    if auth_result is False:
+        return False
+
+    # Remove the password if it exists
+    data = auth_result[2]
+    if entry_uid in data:
+        data.pop(entry_uid)
+    else:
+        return False
+
+    # Update the vault
+    encrypted_vault_content = json.dumps(data).encode("utf-8")
+    encrypted_vault_content = encrypt(encrypted_vault_content, auth_result[0], auth_result[1])
+    encrypted_vault_content = base64.b64encode(encrypted_vault_content).decode("utf-8")
+
+    with open("vault.json", "r", encoding="utf-8") as file:
+        data = json.load(file)
+
+    data["vault_encryption"]["ciphertext"] = encrypted_vault_content
+
+    is_file_updated = False
+    with open("vault_temp.json", "w", encoding="utf-8") as file:
+        json.dump(data, file, indent=4)
+        is_file_updated = True
+
+    if is_file_updated:
+        remove("vault.json")
+        rename("vault_temp.json", "vault.json")
+
     return True
